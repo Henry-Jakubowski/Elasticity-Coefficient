@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Elasticity Coefficient Explorer</title>
+<style>
+  :root{
+    --green:#2e7d32;
+    --blue:#1565c0;
+    --red:#c62828;
+    --ink:#222;
+    --bg:#fafafa;
+    --card:#ffffff;
+    --border:#d8d8d8;
+  }
+  *{box-sizing:border-box;}
+  body{
+    font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+    color:var(--ink);
+    background:var(--bg);
+    margin:0;
+    padding:20px;
+  }
+  .wrap{
+    max-width:760px; margin:0 auto; background:var(--card);
+    border:1px solid var(--border); border-radius:10px; padding:20px 24px 26px;
+  }
+  h2{ margin-top:0; font-size:1.3em; }
+  .subtitle{ color:#555; font-size:0.95em; margin-top:-8px; margin-bottom:18px; }
+  .layout{ display:flex; flex-wrap:wrap; gap:22px; }
+  .plot-col{ flex:1 1 380px; }
+  .panel-col{ flex:1 1 260px; min-width:240px; }
+  canvas{
+    width:100%; max-width:420px; height:auto;
+    border:1px solid var(--border); border-radius:6px; background:#fff; display:block;
+  }
+  .controls{ margin-top:14px; }
+  .slider-row{ margin-bottom:14px; }
+  .slider-row label{ display:flex; justify-content:space-between; font-size:0.92em; font-weight:600; margin-bottom:4px; }
+  .slider-row label span.val{ font-weight:700; color:var(--blue); }
+  input[type=range]{ width:100%; }
+  .view-toggle{ display:flex; gap:8px; margin-bottom:14px; }
+  .view-toggle button, .reset-btn{
+    cursor:pointer; border:1px solid var(--border); background:#f2f2f2; border-radius:6px; padding:6px 10px; font-size:0.85em;
+  }
+  .view-toggle button.active{ background:var(--blue); color:#fff; border-color:var(--blue); }
+  .stat-card{
+    background:#f5f7fa; border:1px solid var(--border); border-radius:8px; padding:12px 14px; font-size:0.92em; line-height:1.55;
+  }
+  .stat-card .row{ display:flex; justify-content:space-between; }
+  .stat-card .row b{ font-variant-numeric: tabular-nums; }
+  .gauge-wrap{ margin-top:14px; }
+  .gauge{
+    position:relative; height:14px; width:100%; border-radius:7px;
+    background:linear-gradient(90deg, #ffe0e0 0%, #fff8d6 50%, #e2f3e2 100%);
+    border:1px solid var(--border);
+  }
+  .gauge .marker{
+    position:absolute; top:-5px; width:4px; height:24px; background:#222; border-radius:2px;
+    transform:translateX(-2px);
+  }
+  .gauge-labels{ display:flex; justify-content:space-between; font-size:0.78em; color:#555; margin-top:4px; }
+  .legend{ font-size:0.8em; color:#555; margin-top:10px; }
+  .legend .sw{ display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; }
+  .note{
+    background:#fff8e1; border:1px solid #f0e0a0; border-radius:6px; padding:10px 12px; font-size:0.85em; margin-top:14px; color:#5c4a00;
+  }
+  .questions{ margin-top:26px; border-top:1px solid var(--border); padding-top:16px; }
+  .questions h3{ margin-bottom:10px; font-size:1.05em; }
+  .q-item{ background:#f9fafb; border:1px solid var(--border); border-radius:8px; padding:10px 14px; margin-bottom:10px; }
+  .q-item p{ margin:0 0 8px 0; font-size:0.93em; }
+  .q-item button{
+    cursor:pointer; border:1px solid var(--green); background:#eaf5ea; color:var(--green); border-radius:6px; padding:5px 10px; font-size:0.82em;
+  }
+  .formula{ font-style:italic; color:#444; font-size:0.88em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h2>Elasticity Coefficient Explorer</h2>
+  <p class="subtitle">Now zoom in on a single, isolated enzyme obeying Michaelis&#8211;Menten kinetics,
+    <span class="formula">v = V<sub>max</sub>&middot;S/(K<sub>M</sub>+S)</span>. The elasticity
+    &epsilon;<sub>S</sub><sup>v</sup> = K<sub>M</sub>/(K<sub>M</sub>+S) is a <i>local</i> property of this one enzyme &mdash; no other enzymes in a pathway are involved.</p>
+
+  <div class="layout">
+    <div class="plot-col">
+      <div class="view-toggle">
+        <button id="btnLinear" class="active">Linear plot (v vs S)</button>
+        <button id="btnLog">ln&#8211;ln plot</button>
+      </div>
+      <canvas id="plot" width="420" height="340"></canvas>
+      <div class="legend">
+        <span class="sw" style="background:#c62828;"></span>current point &nbsp;&nbsp;
+        <span class="sw" style="background:#333;"></span>tangent line (slope = dv/dS, or &epsilon;<sub>S</sub><sup>v</sup> on the ln&#8211;ln plot)
+      </div>
+    </div>
+
+    <div class="panel-col">
+      <div class="controls">
+        <div class="slider-row">
+          <label>[S] (substrate) <span class="val" id="Sval2">2.0</span></label>
+          <input type="range" id="S" min="0.1" max="20" step="0.1" value="2">
+        </div>
+        <div class="slider-row">
+          <label>K<sub>M</sub> <span class="val" id="Kmval">2.0</span></label>
+          <input type="range" id="Km" min="0.2" max="10" step="0.1" value="2">
+        </div>
+        <button class="reset-btn" id="resetBtn">Reset to S=K<sub>M</sub>=2</button>
+      </div>
+
+      <div class="stat-card">
+        <div class="row"><span>v (V<sub>max</sub>=1)</span><b id="vval"></b></div>
+        <div class="row"><span>dv/dS (slope)</span><b id="dvdS"></b></div>
+        <div class="row"><span>&epsilon;<sub>S</sub><sup>v</sup></span><b id="epsval"></b></div>
+        <div class="row"><span>S / K<sub>M</sub></span><b id="ratioval"></b></div>
+      </div>
+
+      <div class="gauge-wrap">
+        <div class="gauge"><div class="marker" id="gaugeMarker"></div></div>
+        <div class="gauge-labels">
+          <span>0 &mdash; inelastic (saturated)</span>
+          <span>1 &mdash; elastic (first-order)</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="note">
+    <b>Price-elasticity analogy:</b> when S &lt;&lt; K<sub>M</sub>, the enzyme is far from saturated and v tracks S almost proportionally (&epsilon; &asymp; 1) &mdash; like a price-elastic product where small changes cause big responses. When S &gt;&gt; K<sub>M</sub>, the enzyme is saturated and v barely responds to more S (&epsilon; &asymp; 0) &mdash; like an inelastic product whose demand doesn't budge.
+  </div>
+
+  <div class="questions">
+    <h3>Try it yourself</h3>
+
+    <div class="q-item">
+      <p><b>1. Unsaturated (elastic) regime.</b> Set S=0.5, K<sub>M</sub>=10 (S &lt;&lt; K<sub>M</sub>). What is &epsilon;<sub>S</sub><sup>v</sup>? Why does the text's approximation v &asymp; (V<sub>m</sub>/K<sub>M</sub>)&middot;S, valid when S&lt;&lt;K<sub>M</sub>, predict an elasticity close to 1?</p>
+      <button data-s="0.5" data-km="10">Set S=0.5, K<sub>M</sub>=10</button>
+    </div>
+
+    <div class="q-item">
+      <p><b>2. Saturated (inelastic) regime.</b> Set S=20, K<sub>M</sub>=1 (S &gt;&gt; K<sub>M</sub>). What is &epsilon;<sub>S</sub><sup>v</sup> now, and what does the flattened tangent line tell you about how sensitive this enzyme is to further increases in its own substrate?</p>
+      <button data-s="20" data-km="1">Set S=20, K<sub>M</sub>=1</button>
+    </div>
+
+    <div class="q-item">
+      <p><b>3. The halfway point.</b> Set S=K<sub>M</sub>=5, then try a few other equal S/K<sub>M</sub> pairs (e.g., 2 and 2, or 8 and 8). What value does &epsilon;<sub>S</sub><sup>v</sup> always take when S=K<sub>M</sub>, regardless of the actual numbers? Can you show this algebraically from &epsilon;=K<sub>M</sub>/(K<sub>M</sub>+S)?</p>
+      <button data-s="5" data-km="5">Set S=K<sub>M</sub>=5</button>
+    </div>
+
+    <div class="q-item">
+      <p><b>4. Reading the ln&#8211;ln slope.</b> With S=3, K<sub>M</sub>=6, switch to the ln&#8211;ln view. Confirm that the tangent's slope on this plot matches the &epsilon;<sub>S</sub><sup>v</sup> value shown in the stat panel, the same way the ln&#8211;ln slope matched the FCC in the first explorer.</p>
+      <button data-s="3" data-km="6">Set S=3, K<sub>M</sub>=6 &amp; switch view</button>
+    </div>
+
+    <div class="q-item">
+      <p><b>5. Local vs. system properties.</b> Notice that &epsilon;<sub>S</sub><sup>v</sup> here depends only on this one enzyme's own S and K<sub>M</sub> &mdash; you don't need to know anything about the rest of the pathway to compute it, unlike the FCC and CCC explorers. Why does the text call the elasticity coefficient a "local" property while flux and concentration control coefficients are "system" properties? What experiment could you do to measure an elasticity that you couldn't do to measure an FCC?</p>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const Sslider = document.getElementById('S');
+  const Kmslider = document.getElementById('Km');
+  const Sval2 = document.getElementById('Sval2');
+  const Kmval = document.getElementById('Kmval');
+  const vval = document.getElementById('vval');
+  const dvdSEl = document.getElementById('dvdS');
+  const epsval = document.getElementById('epsval');
+  const ratioval = document.getElementById('ratioval');
+  const gaugeMarker = document.getElementById('gaugeMarker');
+  const canvas = document.getElementById('plot');
+  const ctx = canvas.getContext('2d');
+  const btnLinear = document.getElementById('btnLinear');
+  const btnLog = document.getElementById('btnLog');
+  const resetBtn = document.getElementById('resetBtn');
+
+  let mode = 'linear';
+  const Vmax = 1;
+
+  function v(S,Km){ return Vmax*S/(Km+S); }
+  function dvdS(S,Km){ return Vmax*Km/Math.pow(Km+S,2); } // analytic derivative
+
+  function fmt(x, d){ return Number(x).toFixed(d===undefined?3:d); }
+
+  function draw(){
+    const S = parseFloat(Sslider.value);
+    const Km = parseFloat(Kmslider.value);
+    Sval2.textContent = fmt(S,1);
+    Kmval.textContent = fmt(Km,1);
+
+    const vv = v(S,Km);
+    const slope = dvdS(S,Km);
+    const eps = slope * (S/vv); // = Km/(Km+S)
+
+    vval.textContent = fmt(vv,3);
+    dvdSEl.textContent = fmt(slope,3);
+    epsval.textContent = fmt(eps,3);
+    ratioval.textContent = fmt(S/Km,2);
+
+    gaugeMarker.style.left = (eps*100) + '%';
+
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    const pad = {l:50,r:20,t:20,b:40};
+    const w = canvas.width - pad.l - pad.r;
+    const h = canvas.height - pad.t - pad.b;
+
+    ctx.strokeStyle = '#999';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(pad.l, pad.t);
+    ctx.lineTo(pad.l, pad.t+h);
+    ctx.lineTo(pad.l+w, pad.t+h);
+    ctx.stroke();
+
+    ctx.fillStyle = '#333';
+    ctx.font = '11px sans-serif';
+
+    if(mode === 'linear'){
+      const sMax = 20.4;
+      const yMax = Vmax*1.15;
+      function X(s){ return pad.l + (s/sMax)*w; }
+      function Y(vv2){ return pad.t + h - (vv2/yMax)*h; }
+
+      ctx.fillText('[S]', pad.l+w-14, pad.t+h+22);
+      ctx.save();
+      ctx.translate(14, pad.t+h/2);
+      ctx.rotate(-Math.PI/2);
+      ctx.fillText('v', 0, 0);
+      ctx.restore();
+
+      ctx.strokeStyle = '#1565c0';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for(let i=0;i<=200;i++){
+        const ss = 0.02 + (sMax-0.02)*(i/200);
+        const vv2 = v(ss,Km);
+        const x = X(ss), y = Y(vv2);
+        if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+      }
+      ctx.stroke();
+
+      ctx.setLineDash([4,4]);
+      ctx.strokeStyle = '#aaa';
+      ctx.beginPath();
+      ctx.moveTo(pad.l, Y(Vmax));
+      ctx.lineTo(pad.l+w, Y(Vmax));
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const x0 = X(S), y0 = Y(vv);
+      const dx = sMax*0.08;
+      const Sa = Math.max(0.02, S-dx), Sb = Math.min(sMax, S+dx);
+      const va = vv + slope*(Sa-S), vb = vv + slope*(Sb-S);
+      ctx.strokeStyle = '#333';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(X(Sa), Y(va));
+      ctx.lineTo(X(Sb), Y(vb));
+      ctx.stroke();
+
+      ctx.fillStyle = '#c62828';
+      ctx.beginPath();
+      ctx.arc(x0,y0,4,0,2*Math.PI);
+      ctx.fill();
+
+      ctx.fillStyle = '#555';
+      ctx.fillText('0', pad.l-4, pad.t+h+14);
+      ctx.fillText(fmt(sMax,0), pad.l+w-8, pad.t+h+14);
+      ctx.fillText('Vmax', pad.l-32, Y(Vmax)+4);
+
+    } else {
+      const lnS0 = Math.log(S);
+      const lnV0 = Math.log(vv);
+      const sMin = 0.02, sMax = 20.4;
+      const lnSmin = Math.log(sMin), lnSmax = Math.log(sMax);
+      const vAtMin = v(sMin,Km), vAtMax = v(sMax,Km);
+      const lnVmin = Math.log(vAtMin), lnVmax = Math.log(vAtMax);
+      const padv = 0.3;
+      function X(ls){ return pad.l + ((ls-lnSmin)/(lnSmax-lnSmin))*w; }
+      function Y(lv){ return pad.t + h - ((lv-(lnVmin-padv))/((lnVmax+padv)-(lnVmin-padv)))*h; }
+
+      ctx.fillText('ln([S])', pad.l+w-30, pad.t+h+22);
+      ctx.save();
+      ctx.translate(14, pad.t+h/2);
+      ctx.rotate(-Math.PI/2);
+      ctx.fillText('ln(v)', 0, 0);
+      ctx.restore();
+
+      ctx.strokeStyle = '#1565c0';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for(let i=0;i<=200;i++){
+        const ls = lnSmin + (lnSmax-lnSmin)*(i/200);
+        const ss = Math.exp(ls);
+        const lv = Math.log(v(ss,Km));
+        const x = X(ls), y = Y(lv);
+        if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+      }
+      ctx.stroke();
+
+      const x0 = X(lnS0), y0 = Y(lnV0);
+      const dls = 1.0;
+      const ls_a = lnS0-dls, ls_b = lnS0+dls;
+      const lv_a = lnV0 + eps*(ls_a-lnS0), lv_b = lnV0 + eps*(ls_b-lnS0);
+      ctx.strokeStyle = '#333';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(X(ls_a), Y(lv_a));
+      ctx.lineTo(X(ls_b), Y(lv_b));
+      ctx.stroke();
+
+      ctx.fillStyle = '#c62828';
+      ctx.beginPath();
+      ctx.arc(x0,y0,4,0,2*Math.PI);
+      ctx.fill();
+    }
+  }
+
+  Sslider.addEventListener('input', draw);
+  Kmslider.addEventListener('input', draw);
+
+  btnLinear.addEventListener('click', ()=>{
+    mode='linear'; btnLinear.classList.add('active'); btnLog.classList.remove('active'); draw();
+  });
+  btnLog.addEventListener('click', ()=>{
+    mode='log'; btnLog.classList.add('active'); btnLinear.classList.remove('active'); draw();
+  });
+
+  resetBtn.addEventListener('click', ()=>{
+    Sslider.value = 2; Kmslider.value = 2; draw();
+  });
+
+  document.querySelectorAll('.q-item button[data-s]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      Sslider.value = btn.getAttribute('data-s');
+      Kmslider.value = btn.getAttribute('data-km');
+      draw();
+      canvas.scrollIntoView({behavior:'smooth', block:'center'});
+    });
+  });
+
+  draw();
+})();
+</script>
+</body>
+</html>
